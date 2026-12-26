@@ -1,3 +1,10 @@
+## [1.11.2](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.11.1...v1.11.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* include dotenv in the server and verify startup during image builds ([8f107a1](https://github.com/JoeBuildsStuff/remotion-player-diy/commit/8f107a13bfeb1a806637bf53676a2c8b6fa711c4))
+
 ## [1.11.1](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.11.0...v1.11.1) (2026-12-26)
 
 
