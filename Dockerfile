@@ -2,7 +2,7 @@
 #
 # Self-hosted image for remotion-player-diy. Multi-stage:
 #   1. builder — installs deps, builds the Vite SPA + compiles server/
-#   2. runner  — slim Node + ffmpeg, runs `npx remotion browser ensure` to
+#   2. runner  — slim Node + ffmpeg, runs `ensureBrowser()` to
 #                pull the matching Chromium build, then starts server/index.js.
 #
 # Build:    docker build -t remotion-player-diy:dev --build-arg VITE_RENDER_SHARED_SECRET=devsecret .
@@ -12,7 +12,7 @@
 #             -e PUBLIC_BASE_URL=http://localhost:3000 \
 #             remotion-player-diy:dev
 
-FROM node:22-bookworm AS builder
+FROM node:22-trixie AS builder
 WORKDIR /app
 RUN corepack enable
 
@@ -40,7 +40,16 @@ RUN pnpm build \
  && pnpm exec tsc -p server
 
 
-FROM node:22-bookworm-slim AS runner
+# Keep build tools out of the server and render-time bundler.
+FROM node:22-trixie AS prod-deps
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --prod
+
+# Use the official Node binary without npm or Corepack in the runtime.
+FROM ubuntu:24.04 AS runner
+COPY --from=prod-deps /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
@@ -49,21 +58,22 @@ ENV NODE_ENV=production \
     REMOTION_ENTRY=/app/remotion/index.ts
 
 # tini for signal handling, ffmpeg for muxing, ca-certs for HTTPS, plus the
-# Chromium runtime libs. `npx remotion browser ensure` downloads the Chrome
+# Chromium runtime libs. `ensureBrowser()` downloads the Chrome
 # binary but NOT its system .so dependencies, so the slim base needs these
 # apt packages or chrome-headless-shell errors with `libnspr4.so: cannot
 # open shared object file`. List taken from
 # https://www.remotion.dev/docs/docker.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+ && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ffmpeg ca-certificates tini \
-      libnss3 libnspr4 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 \
-      libcups2 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 \
-      libxfixes3 libgbm1 libpango-1.0-0 libcairo2 libasound2 \
+      libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+      libcups2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 \
+      libxfixes3 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 \
       fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server-dist ./server
 COPY --from=builder /app/remotion ./remotion
@@ -84,7 +94,7 @@ COPY --from=builder /app/package.json ./package.json
 
 # Pull the right Chromium for this Remotion version. Done at image-build time
 # so first render isn't slowed by a 200 MB download.
-RUN npx --yes remotion browser ensure
+RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser()"
 
 # Storage volume — sources/, renders/ live here. Mount a named volume in
 # docker-compose to persist across container restarts.
