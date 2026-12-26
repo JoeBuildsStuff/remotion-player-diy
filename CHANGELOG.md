@@ -1,3 +1,10 @@
+## [1.11.1](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.11.0...v1.11.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* patch media runtime and production dependencies ([661222a](https://github.com/JoeBuildsStuff/remotion-player-diy/commit/661222af99ed5c492c933cb0027286be46380838))
+
 # [1.11.0](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.10.0...v1.11.0) (2026-10-03)
 
 
