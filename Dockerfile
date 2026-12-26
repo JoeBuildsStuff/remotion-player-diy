@@ -96,6 +96,14 @@ COPY --from=builder /app/package.json ./package.json
 # so first render isn't slowed by a 200 MB download.
 RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser()"
 
+# Boot the production server before publishing, including its runtime imports.
+RUN DATA_DIR=/tmp/startup-check STORAGE_BACKEND=local node --input-type=module <<'JS'
+import './server/server/index.js'
+const response = await fetch('http://127.0.0.1:3000/')
+if (!response.ok) throw new Error('Server returned ' + response.status)
+process.exit(0)
+JS
+
 # Storage volume — sources/, renders/ live here. Mount a named volume in
 # docker-compose to persist across container restarts.
 VOLUME ["/data"]
