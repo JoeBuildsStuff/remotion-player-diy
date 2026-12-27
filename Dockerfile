@@ -2,7 +2,7 @@
 #
 # Self-hosted image for remotion-player-diy. Multi-stage:
 #   1. builder — installs deps, builds the Vite SPA + compiles server/
-#   2. runner  — slim Node + ffmpeg, runs `ensureBrowser()` to
+#   2. runner  — slim Node, runs `ensureBrowser()` to
 #                pull the matching Chromium build, then starts server/index.js.
 #
 # Build:    docker build -t remotion-player-diy:dev --build-arg VITE_RENDER_SHARED_SECRET=devsecret .
@@ -48,7 +48,8 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 # Use the official Node binary without npm or Corepack in the runtime.
-FROM ubuntu:24.04 AS runner
+# Wolfi: glibc, which Node and Chrome need, with current system libraries.
+FROM cgr.dev/chainguard/wolfi-base:latest AS runner
 COPY --from=prod-deps /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -57,21 +58,19 @@ ENV NODE_ENV=production \
     DIST_DIR=/app/dist \
     REMOTION_ENTRY=/app/remotion/index.ts
 
-# tini for signal handling, ffmpeg for muxing, ca-certs for HTTPS, plus the
-# Chromium runtime libs. `ensureBrowser()` downloads the Chrome
+# tini for signal handling, ca-certs for HTTPS, plus the
+# Chromium runtime libs and the full setpriv, which Remotion starts Chrome with. `ensureBrowser()` downloads the Chrome
 # binary but NOT its system .so dependencies, so the slim base needs these
 # apt packages or chrome-headless-shell errors with `libnspr4.so: cannot
 # open shared object file`. List taken from
 # https://www.remotion.dev/docs/docker.
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends upgrade \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ffmpeg ca-certificates tini \
-      libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
-      libcups2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 \
-      libxfixes3 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 \
-      fonts-liberation \
- && rm -rf /var/lib/apt/lists/*
+RUN apk upgrade --no-cache \
+ && apk add --no-cache \
+      ca-certificates-bundle tini libstdc++ libatomic \
+      libnss libnspr setpriv dbus-libs at-spi2-core \
+      cups-libs libxkbcommon libxcomposite libxdamage libxrandr \
+      libxfixes mesa-gbm pango cairo alsa-lib \
+      font-liberation
 
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
@@ -94,7 +93,8 @@ COPY --from=builder /app/package.json ./package.json
 
 # Pull the right Chromium for this Remotion version. Done at image-build time
 # so first render isn't slowed by a 200 MB download.
-RUN node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; await ensureBrowser()"
+# Then launch it, so a missing system library fails the build.
+RUN node --input-type=module -e "import {ensureBrowser, openBrowser} from '@remotion/renderer'; await ensureBrowser(); const b = await openBrowser('chrome'); await b.close({silent: true}); process.exit(0)"
 
 # Boot the production server before publishing, including its runtime imports.
 RUN DATA_DIR=/tmp/startup-check STORAGE_BACKEND=local node --input-type=module <<'JS'
