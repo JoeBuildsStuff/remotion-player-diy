@@ -1,3 +1,10 @@
+## [1.11.3](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.11.2...v1.11.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* run on Wolfi with current system libraries ([93233d2](https://github.com/JoeBuildsStuff/remotion-player-diy/commit/93233d26d9896030d2fc2f3210955aa35afdfae4))
+
 ## [1.11.2](https://github.com/JoeBuildsStuff/remotion-player-diy/compare/v1.11.1...v1.11.2) (2026-12-26)
 
 
